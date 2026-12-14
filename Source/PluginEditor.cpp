@@ -16,7 +16,7 @@ DonKeyReverbAudioProcessorEditor::DonKeyReverbAudioProcessorEditor(DonKeyReverbA
     logoImage = juce::ImageCache::getFromMemory(BinaryData::logo_donkey_png, BinaryData::logo_donkey_pngSize);
 
     const auto& presets = getPresets();
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < 10; ++i)
     {
         presetImages[static_cast<size_t>(i)] = juce::ImageCache::getFromMemory(
             presets[static_cast<size_t>(i)].imageData,
@@ -67,7 +67,7 @@ DonKeyReverbAudioProcessorEditor::DonKeyReverbAudioProcessorEditor(DonKeyReverbA
     addChildComponent(creditsModal);
 
     displayedPresetIndex = audioProcessor.getActivePresetIndex();
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < 10; ++i)
         presetButtons[static_cast<size_t>(i)].setToggleState(i == displayedPresetIndex, juce::dontSendNotification);
 
     startTimerHz(30);
@@ -110,10 +110,10 @@ void DonKeyReverbAudioProcessorEditor::selectPreset(int index)
 {
     audioProcessor.applyPreset(index);
     displayedPresetIndex = index;
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < 10; ++i)
         presetButtons[static_cast<size_t>(i)].setToggleState(i == index, juce::dontSendNotification);
 
-    const auto& preset = getPresets()[static_cast<size_t>(index)];
+    const auto& preset = getPresets()[static_cast<size_t>(std::clamp(index, 0, 9))];
     envelopeVisualizer.setPedagogicalHint(
         juce::String("Espacio: ") + preset.name + " (" + preset.subtitle + ")",
         preset.pedagogicalNote);
@@ -126,7 +126,7 @@ void DonKeyReverbAudioProcessorEditor::timerCallback()
     if (activeIdx != displayedPresetIndex)
     {
         displayedPresetIndex = activeIdx;
-        for (int i = 0; i < 6; ++i)
+        for (int i = 0; i < 10; ++i)
             presetButtons[static_cast<size_t>(i)].setToggleState(i == activeIdx, juce::dontSendNotification);
     }
 
@@ -138,7 +138,7 @@ void DonKeyReverbAudioProcessorEditor::timerCallback()
     const float mix   = apvts.getRawParameterValue("dryWet")->load();
     const float outDb = apvts.getRawParameterValue("outputGain")->load();
 
-    const auto& preset = getPresets()[static_cast<size_t>(std::clamp(displayedPresetIndex, 0, 5))];
+    const auto& preset = getPresets()[static_cast<size_t>(std::clamp(displayedPresetIndex, 0, 9))];
 
     envelopeVisualizer.setParameters(
         inDb, pdMs, dec, damp, mix, outDb,
@@ -186,13 +186,13 @@ void DonKeyReverbAudioProcessorEditor::paint(juce::Graphics& g)
     g.drawText("FREE OPEN SOURCE", badgeRect, juce::Justification::centred);
 
     // 2. Photorealistic space viewport
-    const auto& preset = getPresets()[static_cast<size_t>(std::clamp(displayedPresetIndex, 0, 5))];
+    const auto& preset = getPresets()[static_cast<size_t>(std::clamp(displayedPresetIndex, 0, 9))];
     {
         const auto pf = photoArea.toFloat();
         g.setColour(Colors::bgPanel);
         g.fillRoundedRectangle(pf, 10.0f);
 
-        const auto& img = presetImages[static_cast<size_t>(std::clamp(displayedPresetIndex, 0, 5))];
+        const auto& img = presetImages[static_cast<size_t>(std::clamp(displayedPresetIndex, 0, 9))];
         if (img.isValid())
         {
             juce::Graphics::ScopedSaveState state(g);
@@ -330,15 +330,16 @@ void DonKeyReverbAudioProcessorEditor::resized()
     leftCol.removeFromTop(10);
     photoArea = leftCol;
 
-    // 2x3 preset grid
-    const int btnW = (presetButtonsArea.getWidth() - 12) / 3;
+    // 2x5 preset grid
+    const int gap = 5;
+    const int btnW = (presetButtonsArea.getWidth() - gap * 4) / 5;
     const int btnH = 32;
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < 10; ++i)
     {
-        const int row = i / 3;
-        const int col = i % 3;
+        const int row = i / 5;
+        const int col = i % 5;
         presetButtons[static_cast<size_t>(i)].setBounds(
-            presetButtonsArea.getX() + col * (btnW + 6),
+            presetButtonsArea.getX() + col * (btnW + gap),
             presetButtonsArea.getY() + row * (btnH + 8),
             btnW, btnH);
     }

@@ -48,8 +48,8 @@ private:
     DonKeyLookAndFeel lookAndFeel;
 
     juce::Image logoImage;
-    std::array<juce::Image, 6> presetImages;
-    std::array<juce::TextButton, 6> presetButtons;
+    std::array<juce::Image, 10> presetImages;
+    std::array<juce::TextButton, 10> presetButtons;
 
     juce::TextButton creditsButton { "Creditos" };
 

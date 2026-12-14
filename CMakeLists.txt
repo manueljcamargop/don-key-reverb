@@ -53,6 +53,10 @@ juce_add_binary_data(DonKeyReverbAssets
         Resources/Images/oficina.jpg
         Resources/Images/pasillo_hotel.jpg
         Resources/Images/bodega.jpg
+        Resources/Images/auto.jpg
+        Resources/Images/subway.jpg
+        Resources/Images/teatro.jpg
+        Resources/Images/ascensor.jpg
         Resources/Images/logo_donkey.png
 )
 

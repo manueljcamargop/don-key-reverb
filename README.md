@@ -17,13 +17,17 @@ Don - Key Reverb es un plugin de reverberación gratuito y de código abierto (G
   - `Dry / Wet` (0 % a 100 %)
   - `Output` (-24 dB a +12 dB)
 - **Ventana Técnica Visual (IR):** Visualiza en tiempo real la señal directa (*Dry*), la brecha de *Pre-Delay*, las *Reflexiones Tempranas* y la curva exponencial de *Decay (RT60)*, acompañada de una barra de guía pedagógica interactiva.
-- **6 Presets para Diseño Sonoro con Imágenes Fotorrealistas y Ficha Acústica:**
+- **10 Presets para Diseño Sonoro con Imágenes Fotorrealistas y Ficha Acústica:**
   1. **Catedral** — Recinto sacro monumental (RT60 ~5.80 s, α ≈ 0.04–0.08)
   2. **Cueva** — Caverna subterránea natural (RT60 ~3.60 s, α ≈ 0.12–0.22)
   3. **Baño** — Cuarto pequeño con azulejos (RT60 ~0.85 s, α ≈ 0.02–0.05)
   4. **Oficina** — Espacio corporativo acondicionado (RT60 ~0.45 s, α ≈ 0.45–0.70)
   5. **Pasillo Hotel** — Corredor largo alfombrado (RT60 ~1.35 s, α ≈ 0.25–0.38)
   6. **Bodega** — Nave industrial de concreto (RT60 ~2.80 s, α ≈ 0.06–0.14)
+  7. **Interior Auto** — Cabina compacta de vehículo (RT60 ~0.25 s, α ≈ 0.45–0.62)
+  8. **Subway** — Estación y túnel subterráneo (RT60 ~2.40 s, α ≈ 0.05–0.10)
+  9. **Teatro** — Auditorio y sala acústica (RT60 ~1.65 s, α ≈ 0.35–0.50)
+  10. **Ascensor** — Cabina metálica cerrada (RT60 ~0.55 s, α ≈ 0.08–0.15)
 - **Botón de Créditos & Logo Don - Key Audio** integrado.
 
 ---
