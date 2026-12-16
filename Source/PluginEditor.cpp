@@ -30,7 +30,7 @@ DonKeyReverbAudioProcessorEditor::DonKeyReverbAudioProcessorEditor(DonKeyReverbA
     }
 
     creditsButton.setButtonText(juce::String::fromUTF8("CRÉDITOS"));
-    creditsButton.setColour(juce::TextButton::textColourOffId, Colors::accentCyan);
+    creditsButton.setColour(juce::TextButton::textColourOffId, Colors::textPrimary);
     creditsButton.onClick = [this]() {
         creditsModal.setVisible(true);
         creditsModal.toFront(true);
@@ -89,11 +89,11 @@ void DonKeyReverbAudioProcessorEditor::setupKnob(HoverableKnob& knob,
                                                  const juce::String& hintDesc)
 {
     knob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    knob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 72, 20);
+    knob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 74, 20);
     knob.setTextValueSuffix(suffix);
-    knob.setColour(juce::Slider::textBoxBackgroundColourId, Colors::bgControl);
+    knob.setColour(juce::Slider::textBoxBackgroundColourId, Colors::readoutBg);
     knob.setColour(juce::Slider::textBoxTextColourId, Colors::textPrimary);
-    knob.setColour(juce::Slider::textBoxOutlineColourId, Colors::border);
+    knob.setColour(juce::Slider::textBoxOutlineColourId, Colors::borderDivider);
     knob.onHoverEnter = [this, hintTitle, hintDesc]() {
         envelopeVisualizer.setPedagogicalHint(hintTitle, hintDesc);
     };
@@ -105,7 +105,7 @@ void DonKeyReverbAudioProcessorEditor::setupKnob(HoverableKnob& knob,
     titleLabel.setText(title, juce::dontSendNotification);
     titleLabel.setJustificationType(juce::Justification::centred);
     titleLabel.setFont(Typography::interSemiBold(10.5f, 0.12f));
-    titleLabel.setColour(juce::Label::textColourId, Colors::accentCyan);
+    titleLabel.setColour(juce::Label::textColourId, Colors::textPrimary);
     addAndMakeVisible(titleLabel);
 }
 
@@ -161,87 +161,126 @@ void DonKeyReverbAudioProcessorEditor::timerCallback()
 
 void DonKeyReverbAudioProcessorEditor::paint(juce::Graphics& g)
 {
-    g.fillAll(Colors::bgBody);
+    const auto fullBounds = getLocalBounds().toFloat();
+    g.fillAll(Colors::bgCanvas);
 
-    // 1. Header bar (#0D1017 separated by 1 px #2B3548 line)
-    g.setColour(Colors::bgHeader);
-    g.fillRect(headerArea);
-    g.setColour(Colors::border);
-    g.fillRect(0, headerArea.getBottom() - 1, getWidth(), 1);
+    // 1. Panel frontal del chasis (Azul Pultec Clásico + grano metálico + marco fino + 4 tornillos)
+    HardwareUI::drawBrushedChassis(g, fullBounds.reduced(2.0f), 6.0f);
 
-    if (logoImage.isValid())
+    const float screwInset = 13.0f;
+    HardwareUI::drawRackScrew(g, screwInset, screwInset, 5.5f);
+    HardwareUI::drawRackScrew(g, fullBounds.getWidth() - screwInset, screwInset, 5.5f);
+    HardwareUI::drawRackScrew(g, screwInset, fullBounds.getHeight() - screwInset, 5.5f);
+    HardwareUI::drawRackScrew(g, fullBounds.getWidth() - screwInset, fullBounds.getHeight() - screwInset, 5.5f);
+
+    // Separador inferior de cabecera
+    g.setColour(Colors::borderDivider);
+    g.fillRect(22, headerArea.getBottom() - 1, getWidth() - 44, 1);
+
+    // Logo pequeño Don - Key AUDIO (alas de barras verticales #e07a3f, #f2c572, #e8ecf0)
+    HardwareUI::drawDonKeyWingsLogo(g, juce::Rectangle<float>(28.0f, 12.0f, 38.0f, 28.0f));
+    g.setColour(Colors::textSecondary);
+    g.setFont(Typography::interSemiBold(7.2f, 0.08f));
+    g.drawText("DON-KEY AUDIO", 22, 41, 50, 12, juce::Justification::centred);
+
+    // Placa de título empotrada (#16202a -> #11161d, borde --border-divider, filete #e07a3f -> #f2c572)
     {
-        auto logoRect = headerArea.reduced(18, 8).removeFromLeft(46);
-        g.drawImageWithin(logoImage, logoRect.getX(), logoRect.getY(), logoRect.getWidth(), logoRect.getHeight(),
-                          juce::RectanglePlacement::centred);
+        const auto plaque = juce::Rectangle<float>(76.0f, 8.0f, 276.0f, 46.0f);
+        juce::ColourGradient plaqueGrad(Colors::panelInset, plaque.getX(), plaque.getY(),
+                                        Colors::readoutBg, plaque.getX(), plaque.getBottom(), false);
+        g.setGradientFill(plaqueGrad);
+        g.fillRoundedRectangle(plaque, 5.0f);
+
+        // Filete degradado #e07a3f -> #f2c572 en el borde izquierdo de la placa
+        juce::ColourGradient filletGrad(Colors::knobIndicatorAccent, plaque.getX(), plaque.getY() + 4.0f,
+                                        Colors::vuBgLight, plaque.getX(), plaque.getBottom() - 4.0f, false);
+        g.setGradientFill(filletGrad);
+        g.fillRoundedRectangle(plaque.getX() + 1.5f, plaque.getY() + 4.0f, 3.0f, plaque.getHeight() - 8.0f, 1.5f);
+
+        g.setColour(Colors::borderDivider);
+        g.drawRoundedRectangle(plaque.reduced(0.5f), 5.0f, 1.0f);
+
+        auto textBox = plaque.toNearestInt().reduced(12, 5).withTrimmedLeft(4);
+        g.setColour(Colors::textPrimary);
+        g.setFont(Typography::montserratBold(18.5f));
+        g.drawText("Don - Key Reverb", textBox.removeFromTop(21), juce::Justification::centredLeft);
+
+        g.setColour(Colors::textSecondary);
+        g.setFont(Typography::interSemiBold(11.0f, 0.03f));
+        g.drawText("By Manuel Camargo", textBox, juce::Justification::centredLeft);
     }
 
-    auto titleRect = headerArea.reduced(18, 9).withTrimmedLeft(60);
-    g.setColour(Colors::textPrimary);
-    g.setFont(Typography::montserratBold(20.0f));
-    g.drawText("Don - Key Reverb", titleRect.removeFromTop(24), juce::Justification::centredLeft);
+    // LED piloto POWER (#ff4d36 activo) + badge Free Open Source
+    {
+        const auto badgeRect = creditsButton.getBounds().translated(-152, 4).withSize(140, 24);
 
-    g.setColour(Colors::accentOrange);
-    g.setFont(Typography::interSemiBold(12.0f, 0.02f));
-    g.drawText("By Manuel Camargo", titleRect, juce::Justification::centredLeft);
+        const float ledCx = static_cast<float>(badgeRect.getX()) - 62.0f;
+        const float ledCy = static_cast<float>(headerArea.getCentreY());
+        HardwareUI::drawPilotLed(g, ledCx, ledCy, 4.5f, true);
 
-    // Free Open Source status badge (Esmeralda #34D399)
-    auto badgeRect = creditsButton.getBounds().translated(-160, 4).withSize(148, 24);
-    g.setColour(Colors::bgControl);
-    g.fillRoundedRectangle(badgeRect.toFloat(), 12.0f);
-    g.setColour(Colors::border);
-    g.drawRoundedRectangle(badgeRect.toFloat(), 12.0f, 1.0f);
-    g.setColour(Colors::accentEmerald);
-    g.setFont(Typography::interSemiBold(9.5f, 0.10f));
-    g.drawText("FREE OPEN SOURCE", badgeRect, juce::Justification::centred);
+        g.setColour(Colors::textPrimary);
+        g.setFont(Typography::interSemiBold(9.0f, 0.12f));
+        g.drawText("POWER", static_cast<int>(ledCx) + 10, headerArea.getY() + 20, 48, 22, juce::Justification::centredLeft);
 
-    // 2. Photorealistic space viewport
+        g.setColour(Colors::panelInset);
+        g.fillRoundedRectangle(badgeRect.toFloat(), 4.0f);
+        g.setColour(Colors::borderDivider);
+        g.drawRoundedRectangle(badgeRect.toFloat().reduced(0.5f), 4.0f, 1.0f);
+        g.setColour(Colors::vuBgLight);
+        g.setFont(Typography::interSemiBold(9.0f, 0.10f));
+        g.drawText("FREE OPEN SOURCE", badgeRect, juce::Justification::centred);
+    }
+
+    // 2. Photorealistic space viewport (marco empotrado #16202a)
     const auto& preset = getPresets()[static_cast<size_t>(std::clamp(displayedPresetIndex, 0, 9))];
     {
         const auto pf = photoArea.toFloat();
-        g.setColour(Colors::bgBody);
-        g.fillRoundedRectangle(pf, 8.0f);
+        g.setColour(Colors::panelInset);
+        g.fillRoundedRectangle(pf, 6.0f);
 
         const auto& img = presetImages[static_cast<size_t>(std::clamp(displayedPresetIndex, 0, 9))];
         if (img.isValid())
         {
             juce::Graphics::ScopedSaveState state(g);
             juce::Path clip;
-            clip.addRoundedRectangle(pf.reduced(1.0f), 7.0f);
+            clip.addRoundedRectangle(pf.reduced(2.0f), 5.0f);
             g.reduceClipRegion(clip);
-            g.drawImageWithin(img, photoArea.getX(), photoArea.getY(),
-                              photoArea.getWidth(), photoArea.getHeight(),
+            g.drawImageWithin(img, photoArea.getX() + 2, photoArea.getY() + 2,
+                              photoArea.getWidth() - 4, photoArea.getHeight() - 4,
                               juce::RectanglePlacement::fillDestination);
 
-            // Subtle dark bottom gradient for text legibility
+            // Degradado inferior para lectura limpia sobre la fotografía
             juce::ColourGradient shade(juce::Colours::transparentBlack, pf.getX(), pf.getCentreY(),
-                                       Colors::bgHeader.withAlpha(0.94f), pf.getX(), pf.getBottom(), false);
+                                       Colors::readoutBg.withAlpha(0.95f), pf.getX(), pf.getBottom(), false);
             g.setGradientFill(shade);
             g.fillRect(pf);
         }
 
-        g.setColour(Colors::border);
-        g.drawRoundedRectangle(pf.reduced(0.5f), 8.0f, 1.0f);
+        g.setColour(Colors::borderDivider);
+        g.drawRoundedRectangle(pf.reduced(0.5f), 6.0f, 1.0f);
 
         auto caption = photoArea.reduced(14, 10).removeFromBottom(46);
         g.setColour(Colors::textPrimary);
-        g.setFont(Typography::montserratBold(19.0f));
-        g.drawText(juce::String::fromUTF8(preset.name), caption.removeFromTop(24), juce::Justification::centredLeft);
-        g.setColour(Colors::accentCyan);
-        g.setFont(Typography::interSemiBold(12.0f, 0.02f));
+        g.setFont(Typography::montserratBold(18.5f));
+        g.drawText(juce::String::fromUTF8(preset.name), caption.removeFromTop(23), juce::Justification::centredLeft);
+        g.setColour(Colors::vuBgLight);
+        g.setFont(Typography::interSemiBold(11.5f, 0.03f));
         g.drawText(juce::String::fromUTF8(preset.subtitle), caption, juce::Justification::centredLeft);
     }
 
-    // 3. Technical Acoustic Sheet (Ficha Técnica del Lugar, Materiales, Nivel de Absorción)
+    // 3. Technical Acoustic Sheet (módulo empotrado #16202a -> #11161d)
     {
         const auto tf = techSheetArea.toFloat();
-        g.setColour(Colors::bgBody);
-        g.fillRoundedRectangle(tf, 8.0f);
-        g.setColour(Colors::border);
-        g.drawRoundedRectangle(tf.reduced(0.5f), 8.0f, 1.0f);
+        juce::ColourGradient sheetGrad(Colors::panelInset, tf.getX(), tf.getY(),
+                                       Colors::readoutBg, tf.getX(), tf.getBottom(), false);
+        g.setGradientFill(sheetGrad);
+        g.fillRoundedRectangle(tf, 6.0f);
+
+        g.setColour(Colors::borderDivider);
+        g.drawRoundedRectangle(tf.reduced(0.5f), 6.0f, 1.0f);
 
         auto inner = techSheetArea.reduced(14, 10);
-        g.setColour(Colors::accentCyan);
+        g.setColour(Colors::vuBgLight);
         g.setFont(Typography::montserratBold(11.5f, 0.06f));
         g.drawText(juce::String::fromUTF8("FICHA TÉCNICA ACÚSTICA DEL LUGAR"), inner.removeFromTop(18), juce::Justification::centredLeft);
 
@@ -249,7 +288,7 @@ void DonKeyReverbAudioProcessorEditor::paint(juce::Graphics& g)
 
         auto drawRow = [&](const juce::String& label, const juce::String& value, int height) {
             auto row = inner.removeFromTop(height);
-            g.setColour(Colors::textMuted);
+            g.setColour(Colors::textSecondary);
             g.setFont(Typography::interSemiBold(9.5f, 0.08f));
             g.drawText(label, row.removeFromLeft(114), juce::Justification::topLeft);
             g.setColour(Colors::textPrimary);
@@ -263,67 +302,95 @@ void DonKeyReverbAudioProcessorEditor::paint(juce::Graphics& g)
 
         // Visual Absorption Meter (0.00 -> 1.00)
         auto barRow = inner.removeFromTop(18);
-        g.setColour(Colors::textMuted);
+        g.setColour(Colors::textSecondary);
         g.setFont(Typography::interSemiBold(9.5f, 0.08f));
         g.drawText(juce::String::fromUTF8("ÍNDICE ABSORCIÓN:"), barRow.removeFromLeft(114), juce::Justification::centredLeft);
 
         auto barBg = barRow.reduced(0, 4).withTrimmedRight(44).toFloat();
-        g.setColour(Colors::bgInset);
-        g.fillRoundedRectangle(barBg, 4.0f);
-        g.setColour(Colors::border);
-        g.drawRoundedRectangle(barBg, 4.0f, 1.0f);
+        g.setColour(Colors::bgCanvas);
+        g.fillRoundedRectangle(barBg, 3.0f);
+        g.setColour(Colors::borderDivider);
+        g.drawRoundedRectangle(barBg, 3.0f, 1.0f);
 
-        auto barFill = barBg.withWidth(barBg.getWidth() * juce::jlimit(0.02f, 1.0f, preset.absorptionCoeff));
-        juce::ColourGradient absGrad(Colors::accentCyan, barBg.getX(), barBg.getY(),
-                                     Colors::accentOrange, barBg.getRight(), barBg.getY(), false);
-        absGrad.addColour(0.55, Colors::accentAmber);
+        auto barFill = barBg.reduced(1.0f).withWidth(juce::jmax(3.0f, (barBg.getWidth() - 2.0f) * juce::jlimit(0.02f, 1.0f, preset.absorptionCoeff)));
+        juce::ColourGradient absGrad(Colors::knobIndicatorAccent, barBg.getX(), barBg.getY(),
+                                     Colors::vuBgLight, barBg.getRight(), barBg.getY(), false);
         g.setGradientFill(absGrad);
-        g.fillRoundedRectangle(barFill, 4.0f);
+        g.fillRoundedRectangle(barFill, 2.0f);
 
         g.setColour(Colors::textPrimary);
         g.setFont(Typography::interSemiBold(11.0f, 0.02f));
         g.drawText(juce::String(preset.absorptionCoeff, 2), barRow.removeFromRight(40), juce::Justification::centredRight);
 
         inner.removeFromTop(4);
-        g.setColour(Colors::accentCyan.withAlpha(0.92f));
+        g.setColour(Colors::textSecondary);
         g.setFont(Typography::interRegular(10.8f));
         g.drawFittedText(juce::String::fromUTF8(preset.pedagogicalNote), inner, juce::Justification::topLeft, 3);
     }
 
-    // 4. Control Deck background & Peak Meters
-    g.setColour(Colors::bgBody);
-    g.fillRoundedRectangle(controlDeckArea.toFloat(), 8.0f);
-    g.setColour(Colors::border);
-    g.drawRoundedRectangle(controlDeckArea.toFloat().reduced(0.5f), 8.0f, 1.0f);
+    // 4. Control Deck (sección sobre chasis azul Pultec con marco fino y medidores VU cálidos)
+    {
+        const auto cdf = controlDeckArea.toFloat();
+        g.setColour(Colors::panelInset.withAlpha(0.28f));
+        g.fillRoundedRectangle(cdf, 6.0f);
+        g.setColour(Colors::borderDivider);
+        g.drawRoundedRectangle(cdf.reduced(0.5f), 6.0f, 1.0f);
+    }
 
-    auto drawMeter = [&](const juce::Rectangle<int>& area, float peak, const juce::String& label) {
-        g.setColour(Colors::accentCyan);
+    auto drawVuMeter = [&](const juce::Rectangle<int>& area, float peak, const juce::String& label) {
+        g.setColour(Colors::textPrimary);
         g.setFont(Typography::interSemiBold(9.5f, 0.14f));
         g.drawText(label, area.getX(), area.getBottom() - 16, area.getWidth(), 14, juce::Justification::centred);
 
-        auto bar = area.withTrimmedBottom(20).reduced(10, 4).toFloat();
-        g.setColour(Colors::bgInset);
-        g.fillRoundedRectangle(bar, 3.0f);
-        g.setColour(Colors::border);
-        g.drawRoundedRectangle(bar, 3.0f, 1.0f);
+        // Marco empotrado #16202a
+        const auto bezel = area.withTrimmedBottom(18).reduced(4, 3).toFloat();
+        g.setColour(Colors::panelInset);
+        g.fillRoundedRectangle(bezel, 4.0f);
 
+        // Fondo cálido VU (#f2c572 -> #c9963e)
+        const auto face = bezel.reduced(2.5f);
+        juce::ColourGradient vuGrad(Colors::vuBgLight, face.getCentreX(), face.getY() + face.getHeight() * 0.25f,
+                                    Colors::vuBgShadow, face.getX(), face.getBottom(), false);
+        g.setGradientFill(vuGrad);
+        g.fillRoundedRectangle(face, 2.5f);
+
+        // Zona pico (#d93829) en el 18% superior
+        const float dangerH = face.getHeight() * 0.18f;
+        g.setColour(Colors::vuDanger.withAlpha(0.88f));
+        g.fillRect(face.getRight() - 4.5f, face.getY() + 2.0f, 3.0f, dangerH);
+
+        // Marcas de escala en #1c1c1c
+        g.setColour(Colors::vuNeedle.withAlpha(0.65f));
+        for (int t = 1; t <= 5; ++t)
+        {
+            const float ty = face.getY() + face.getHeight() * (static_cast<float>(t) / 6.0f);
+            g.drawHorizontalLine(static_cast<int>(ty), face.getX() + 2.0f, face.getX() + 6.5f);
+        }
+
+        // Aguja / indicador VU (#1c1c1c)
         const float db = juce::Decibels::gainToDecibels(peak, -60.0f);
         const float norm = juce::jlimit(0.0f, 1.0f, (db + 60.0f) / 60.0f);
-        const float fillH = bar.getHeight() * norm;
-        if (fillH > 0.5f)
-        {
-            auto fillRect = bar.reduced(1.0f).withTop(bar.getBottom() - 1.0f - fillH);
-            // Esmeralda -> Ámbar -> Rosa/Coral (zona pico)
-            juce::ColourGradient mGrad(Colors::accentEmerald, bar.getX(), bar.getBottom(),
-                                       Colors::accentCoral, bar.getX(), bar.getY(), false);
-            mGrad.addColour(0.72, Colors::accentAmber);
-            g.setGradientFill(mGrad);
-            g.fillRoundedRectangle(fillRect, 2.0f);
-        }
+        const float needleY = face.getBottom() - 3.0f - norm * (face.getHeight() - 6.0f);
+
+        // Sombra suave de aguja + aguja sólida #1c1c1c
+        g.setColour(juce::Colours::black.withAlpha(0.25f));
+        g.fillRect(face.getX() + 2.0f, needleY + 1.5f, face.getWidth() - 4.0f, 2.2f);
+        g.setColour(db > -3.0f ? Colors::vuDanger : Colors::vuNeedle);
+        g.fillRect(face.getX() + 2.0f, needleY - 1.0f, face.getWidth() - 4.0f, 2.4f);
+
+        // Brillo sutil de cristal en la mitad superior
+        const auto glassTop = face.withHeight(face.getHeight() * 0.50f);
+        juce::ColourGradient glassGrad(juce::Colours::white.withAlpha(0.24f), glassTop.getX(), glassTop.getY(),
+                                       juce::Colours::white.withAlpha(0.03f), glassTop.getX(), glassTop.getBottom(), false);
+        g.setGradientFill(glassGrad);
+        g.fillRoundedRectangle(glassTop, 2.5f);
+
+        g.setColour(Colors::borderDivider);
+        g.drawRoundedRectangle(bezel.reduced(0.5f), 4.0f, 1.0f);
     };
 
-    drawMeter(inMeterArea, audioProcessor.getInputPeak(), "IN");
-    drawMeter(outMeterArea, audioProcessor.getOutputPeak(), "OUT");
+    drawVuMeter(inMeterArea, audioProcessor.getInputPeak(), "IN");
+    drawVuMeter(outMeterArea, audioProcessor.getOutputPeak(), "OUT");
 }
 
 void DonKeyReverbAudioProcessorEditor::resized()
@@ -331,9 +398,9 @@ void DonKeyReverbAudioProcessorEditor::resized()
     auto area = getLocalBounds();
 
     headerArea = area.removeFromTop(62);
-    creditsButton.setBounds(headerArea.getRight() - 106, headerArea.getY() + 15, 92, 32);
+    creditsButton.setBounds(headerArea.getRight() - 118, headerArea.getY() + 15, 92, 32);
 
-    area.reduce(14, 10);
+    area.reduce(22, 10);
 
     controlDeckArea = area.removeFromBottom(144);
     area.removeFromBottom(10);

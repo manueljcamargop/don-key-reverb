@@ -39,10 +39,12 @@ public:
     void paint(juce::Graphics& g) override
     {
         const auto bounds = getLocalBounds().toFloat();
-        g.setColour(Colors::bgBody);
-        g.fillRoundedRectangle(bounds, 8.0f);
-        g.setColour(Colors::border);
-        g.drawRoundedRectangle(bounds.reduced(0.5f), 8.0f, 1.0f);
+        juce::ColourGradient outerGrad(Colors::panelInset, bounds.getX(), bounds.getY(),
+                                       Colors::readoutBg, bounds.getX(), bounds.getBottom(), false);
+        g.setGradientFill(outerGrad);
+        g.fillRoundedRectangle(bounds, 6.0f);
+        g.setColour(Colors::borderDivider);
+        g.drawRoundedRectangle(bounds.reduced(0.5f), 6.0f, 1.0f);
 
         auto area = bounds.reduced(12.0f, 10.0f);
 
@@ -54,35 +56,35 @@ public:
         g.drawFittedText(juce::String::fromUTF8("VENTANA TÉCNICA VISUAL  |  RESPUESTA AL IMPULSO (IR)"),
                          headerArea.toNearestInt(), juce::Justification::centredLeft, 1);
 
-        g.setColour(Colors::accentCyan);
+        g.setColour(Colors::vuBgLight);
         g.setFont(Typography::interSemiBold(11.0f, 0.02f));
         g.drawText("Pre-Delay: " + juce::String(pdMs, 0) + " ms  |  RT60: " + juce::String(decay, 2) + " s",
                    statsArea, juce::Justification::centredRight);
 
-        // Pedagogical hint bar at bottom
+        // Pedagogical hint bar at bottom (carcasa #16202a / lectura #11161d)
         auto hintArea = area.removeFromBottom(38.0f);
-        g.setColour(Colors::bgControl);
-        g.fillRoundedRectangle(hintArea, 6.0f);
-        g.setColour(Colors::border);
-        g.drawRoundedRectangle(hintArea, 6.0f, 1.0f);
+        g.setColour(Colors::panelInset);
+        g.fillRoundedRectangle(hintArea, 5.0f);
+        g.setColour(Colors::borderDivider);
+        g.drawRoundedRectangle(hintArea, 5.0f, 1.0f);
 
         auto hintText = hintArea.reduced(10.0f, 4.0f);
-        g.setColour(Colors::accentOrange);
+        g.setColour(Colors::knobIndicatorAccent);
         g.setFont(Typography::interSemiBold(11.0f, 0.02f));
         g.drawText(hintTitle, hintText.removeFromTop(15.0f), juce::Justification::centredLeft);
-        g.setColour(Colors::textMuted);
+        g.setColour(Colors::textSecondary);
         g.setFont(Typography::interRegular(10.5f));
         g.drawFittedText(hintBody, hintText.toNearestInt(), juce::Justification::centredLeft, 2);
 
         area.removeFromBottom(6.0f);
         area.removeFromTop(4.0f);
 
-        // Deep inset plot box (#0D1017)
+        // Pantalla empotrada de visualización (#11161d) con reflejo sutil superior
         const auto plot = area;
-        g.setColour(Colors::bgInset);
-        g.fillRoundedRectangle(plot, 6.0f);
-        g.setColour(Colors::border);
-        g.drawRoundedRectangle(plot, 6.0f, 1.0f);
+        g.setColour(Colors::readoutBg);
+        g.fillRoundedRectangle(plot, 5.0f);
+        g.setColour(Colors::borderDivider);
+        g.drawRoundedRectangle(plot, 5.0f, 1.0f);
 
         const float padL = 14.0f;
         const float padR = 14.0f;
@@ -103,8 +105,8 @@ public:
             return gx + juce::jlimit(0.0f, 1.0f, ms / totalTimeMs) * gw;
         };
 
-        // Grid lines (#1F2737 horizontal, #374357 vertical reference)
-        g.setColour(Colors::gridMinor);
+        // Líneas de cuadrícula (#5c7d99 al 22% / 38%)
+        g.setColour(Colors::borderDivider.withAlpha(0.35f));
         for (int i = 1; i <= 4; ++i)
         {
             const float yLine = gy + gh * (static_cast<float>(i) / 4.0f);
@@ -117,12 +119,12 @@ public:
         {
             const float tMs = totalTimeMs * (static_cast<float>(i) / 4.0f);
             const float xPos = gx + gw * (static_cast<float>(i) / 4.0f);
-            g.setColour(Colors::gridMajor);
+            g.setColour(Colors::borderDivider.withAlpha(0.55f));
             g.drawVerticalLine(static_cast<int>(xPos), gy, baseY);
             const juce::String label = (tMs >= 1000.0f)
                 ? juce::String(tMs / 1000.0f, 1) + "s"
                 : juce::String(static_cast<int>(tMs)) + "ms";
-            g.setColour(Colors::textMuted);
+            g.setColour(Colors::textSecondary);
             g.drawText(label, static_cast<int>(xPos) - 18, static_cast<int>(baseY) + 3, 36, 14, juce::Justification::centred);
         }
 
@@ -136,10 +138,10 @@ public:
         const float xPdEnd = timeToX(pdMs);
         if (pdMs >= 2.0f)
         {
-            g.setColour(Colors::accentOrange.withAlpha(0.12f));
+            g.setColour(Colors::knobIndicatorAccent.withAlpha(0.14f));
             g.fillRect(xDry, gy, juce::jmax(2.0f, xPdEnd - xDry), gh);
 
-            g.setColour(Colors::accentOrange);
+            g.setColour(Colors::knobIndicatorAccent);
             g.drawLine(xDry, gy + 8.0f, xPdEnd, gy + 8.0f, 1.5f);
             g.setFont(Typography::interSemiBold(9.5f, 0.02f));
             if (xPdEnd - xDry > 42.0f)
@@ -175,8 +177,8 @@ public:
         tailFill.lineTo(graph.getRight(), baseY);
         tailFill.closeSubPath();
 
-        // Brightness of tail shifts from Cian (#38BDF8) toward Ámbar (#FBBF24) with Absorción
-        const auto tailColor = Colors::accentCyan.interpolatedWith(Colors::accentAmber, damp * 0.0075f);
+        // Curva de Decay en cálido #f2c572 -> #e07a3f según absorción
+        const auto tailColor = Colors::vuBgLight.interpolatedWith(Colors::knobIndicatorAccent, damp * 0.0085f);
         juce::ColourGradient fillGrad(tailColor.withAlpha(0.32f), tailStartX, gy,
                                       tailColor.withAlpha(0.02f), graph.getRight(), baseY, false);
         g.setGradientFill(fillGrad);
@@ -185,11 +187,11 @@ public:
         g.setColour(tailColor);
         g.strokePath(tailPath, juce::PathStrokeType(2.0f));
 
-        // 3. Early Reflections discrete impulses (Ámbar #FBBF24)
+        // 3. Early Reflections discrete impulses (#e07a3f)
         static constexpr float erOffsets[6] = { 4.3f, 11.7f, 19.1f, 28.5f, 39.2f, 52.8f };
         static constexpr float erHeights[6] = { 0.72f, 0.58f, 0.45f, 0.35f, 0.26f, 0.18f };
         const float erScale = 0.35f + 0.65f * erSpread;
-        g.setColour(Colors::accentAmber.withAlpha(0.92f));
+        g.setColour(Colors::knobIndicatorAccent.withAlpha(0.92f));
         for (int i = 0; i < 6; ++i)
         {
             const float ex = timeToX(pdMs + erOffsets[i] * erScale);
@@ -197,7 +199,7 @@ public:
             g.drawLine(ex, baseY, ex, baseY - eh, 2.0f);
         }
 
-        // 4. Direct Dry Signal Impulse at t = 0
+        // 4. Direct Dry Signal Impulse at t = 0 (#e8ecf0)
         const float dryH = dryAmp * gh * 0.92f;
         g.setColour(Colors::textPrimary);
         g.drawLine(xDry, baseY, xDry, baseY - dryH, 3.0f);
@@ -207,10 +209,17 @@ public:
         g.setFont(Typography::interSemiBold(9.5f, 0.04f));
         g.setColour(Colors::textPrimary);
         g.drawText("DRY", static_cast<int>(graph.getRight()) - 205, static_cast<int>(gy) + 2, 35, 14, juce::Justification::centredRight);
-        g.setColour(Colors::accentAmber);
+        g.setColour(Colors::knobIndicatorAccent);
         g.drawText("PRE-DELAY / ER", static_cast<int>(graph.getRight()) - 165, static_cast<int>(gy) + 2, 95, 14, juce::Justification::centredRight);
         g.setColour(tailColor);
         g.drawText("COLA (DECAY)", static_cast<int>(graph.getRight()) - 68, static_cast<int>(gy) + 2, 68, 14, juce::Justification::centredRight);
+
+        // Brillo sutil de cristal en la mitad superior de la pantalla
+        const auto glassHalf = plot.reduced(1.0f).withHeight(plot.getHeight() * 0.45f);
+        juce::ColourGradient glass(juce::Colours::white.withAlpha(0.05f), glassHalf.getX(), glassHalf.getY(),
+                                   juce::Colours::transparentWhite, glassHalf.getX(), glassHalf.getBottom(), false);
+        g.setGradientFill(glass);
+        g.fillRoundedRectangle(glassHalf, 4.0f);
     }
 
 private:
