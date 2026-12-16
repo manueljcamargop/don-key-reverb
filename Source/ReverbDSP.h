@@ -55,10 +55,11 @@ public:
         decaySmoothed.reset(fs, 0.04);
         dampingSmoothed.reset(fs, 0.03);
         dryWetSmoothed.reset(fs, 0.02);
+        erDensitySmoothed.reset(fs, 0.03);
 
-        dcPrevInL = dcPrevOutL = 0.0f;
-        dcPrevInR = dcPrevOutR = 0.0f;
+        hasPrepared = true;
         reset();
+        applyParametersImmediate(currentParams);
     }
 
     void reset()
@@ -76,28 +77,33 @@ public:
 
         dcPrevInL = dcPrevOutL = 0.0f;
         dcPrevInR = dcPrevOutR = 0.0f;
+        lastDecaySec = -1.0f;
     }
 
     struct Parameters
     {
         float inputDb = 0.0f;
-        float preDelayMs = 20.0f;
-        float decaySec = 1.8f;
-        float dampingPct = 40.0f;
-        float dryWetPct = 35.0f;
+        float preDelayMs = 48.0f;
+        float decaySec = 5.8f;
+        float dampingPct = 38.0f;
+        float dryWetPct = 42.0f;
         float outputDb = 0.0f;
-        float erDensity = 0.6f; // 0..1 space-dependent early reflection spread
+        float erDensity = 0.95f; // 0..1 space-dependent early reflection spread
     };
 
     void setParameters(const Parameters& p)
     {
+        currentParams = p;
+        if (!hasPrepared)
+            return;
+
         inputGainSmoothed.setTargetValue(juce::Decibels::decibelsToGain(p.inputDb));
         outputGainSmoothed.setTargetValue(juce::Decibels::decibelsToGain(p.outputDb));
         preDelaySmoothed.setTargetValue(std::clamp(p.preDelayMs, 0.0f, 250.0f));
         decaySmoothed.setTargetValue(std::clamp(p.decaySec, 0.2f, 12.0f));
         dampingSmoothed.setTargetValue(std::clamp(p.dampingPct, 0.0f, 100.0f) * 0.01f);
         dryWetSmoothed.setTargetValue(std::clamp(p.dryWetPct, 0.0f, 100.0f) * 0.01f);
-        erDensity = std::clamp(p.erDensity, 0.1f, 1.0f);
+        erDensitySmoothed.setTargetValue(std::clamp(p.erDensity, 0.1f, 1.0f));
     }
 
     void process(juce::AudioBuffer<float>& buffer,
@@ -137,14 +143,26 @@ public:
             const float inGain = inputGainSmoothed.getNextValue();
             const float outGain = outputGainSmoothed.getNextValue();
             const float pdMs = preDelaySmoothed.getNextValue();
-            const float decaySec = decaySmoothed.getNextValue();
+            const float decaySec = std::max(0.2f, decaySmoothed.getNextValue());
             const float damp = dampingSmoothed.getNextValue();
             const float mix = dryWetSmoothed.getNextValue();
+            const float curErDensity = erDensitySmoothed.getNextValue();
+
+            if (std::abs(decaySec - lastDecaySec) > 1e-6f)
+            {
+                lastDecaySec = decaySec;
+                const float invFsDecay = -3.0f / (static_cast<float>(fs) * decaySec);
+                for (int i = 0; i < kNumFdnChannels; ++i)
+                {
+                    const float g = std::pow(10.0f, static_cast<float>(fdnBaseLengths[i]) * invFsDecay);
+                    fdnGains[i] = std::min(g, 0.996f);
+                }
+            }
 
             const float dryL = chL[n] * inGain;
             const float dryR = (chR != nullptr ? chR[n] : chL[n]) * inGain;
 
-            inPeak = std::max(inPeak, std::max(std::abs(dryL), std::abs(dryR)));
+            inPeak = std::max(inPeak, chR != nullptr ? std::max(std::abs(dryL), std::abs(dryR)) : std::abs(dryL));
 
             // 1. Pre-delay write & fractional read
             preDelayBufferL[static_cast<size_t>(preDelayWriteIdx)] = dryL;
@@ -157,21 +175,20 @@ public:
 
             preDelayWriteIdx = (preDelayWriteIdx + 1) % pdSize;
 
-            // 2. Early Reflections
+            // 2. Early Reflections (fractional interpolation for click-free preset transitions)
             erBufferL[static_cast<size_t>(erWriteIdx)] = pdL;
             erBufferR[static_cast<size_t>(erWriteIdx)] = pdR;
 
             float erOutL = 0.0f;
             float erOutR = 0.0f;
-            const float erScale = 0.35f + 0.65f * erDensity;
+            const float erScale = 0.35f + 0.65f * curErDensity;
+            const float maxErDelay = static_cast<float>(erSize - 3);
             for (int t = 0; t < kNumEarlyTaps; ++t)
             {
-                const int dL = std::clamp(static_cast<int>(erTapsMsL[t] * erScale * 0.001f * fs), 1, erSize - 2);
-                const int dR = std::clamp(static_cast<int>(erTapsMsR[t] * erScale * 0.001f * fs), 1, erSize - 2);
-                const int idxL = (erWriteIdx - dL + erSize) % erSize;
-                const int idxR = (erWriteIdx - dR + erSize) % erSize;
-                erOutL += erBufferL[static_cast<size_t>(idxL)] * erGains[t];
-                erOutR += erBufferR[static_cast<size_t>(idxR)] * erGains[t];
+                const float dL = std::clamp(erTapsMsL[t] * erScale * 0.001f * static_cast<float>(fs), 1.0f, maxErDelay);
+                const float dR = std::clamp(erTapsMsR[t] * erScale * 0.001f * static_cast<float>(fs), 1.0f, maxErDelay);
+                erOutL += readCircularLinear(erBufferL, erSize, static_cast<float>(erWriteIdx) - dL) * erGains[t];
+                erOutR += readCircularLinear(erBufferR, erSize, static_cast<float>(erWriteIdx) - dR) * erGains[t];
             }
             erWriteIdx = (erWriteIdx + 1) % erSize;
 
@@ -197,9 +214,8 @@ public:
                 // 1-pole lowpass material absorption
                 fdnLpState[i] = oneMinusLp * rawTap + lpCoeff * fdnLpState[i];
 
-                // Exact RT60 feedback gain: g = 10^(-3 * delaySamples / (fs * decaySec))
-                const float g = std::pow(10.0f, (-3.0f * static_cast<float>(fdnBaseLengths[i])) / (static_cast<float>(fs) * decaySec));
-                fdnRead[i] = fdnLpState[i] * std::min(g, 0.996f);
+                // Cached exact RT60 feedback gain: g = 10^(-3 * delaySamples / (fs * decaySec))
+                fdnRead[i] = fdnLpState[i] * fdnGains[i];
             }
 
             // 8x8 Hadamard orthogonal feedback mixing (scaled by 1/sqrt(8) = 0.35355339)
@@ -212,11 +228,14 @@ public:
             float lateL = 0.0f;
             float lateR = 0.0f;
 
+            constexpr float kSatHeadroom = 3.0f;
+            constexpr float kInvSatHeadroom = 1.0f / kSatHeadroom;
             for (int i = 0; i < kNumFdnChannels; ++i)
             {
                 const int lineSize = static_cast<int>(fdnLines[i].size());
                 const float inVal = (i % 2 == 0) ? injectL : injectR;
-                const float nextSample = std::tanh((fdnRead[i] + inVal) * 0.98f); // soft stability guard
+                // Unity small-signal soft limiter keeps RT60 accurate while bounding runaway feedback
+                const float nextSample = kSatHeadroom * std::tanh((fdnRead[i] + inVal) * kInvSatHeadroom);
                 fdnLines[i][static_cast<size_t>(fdnWriteIdx[i])] = nextSample;
                 fdnWriteIdx[i] = (fdnWriteIdx[i] + 1) % lineSize;
 
@@ -244,7 +263,7 @@ public:
             dcPrevOutR = dcOutR;
             wetR = dcOutR;
 
-            wetPeak = std::max(wetPeak, std::max(std::abs(wetL), std::abs(wetR)));
+            wetPeak = std::max(wetPeak, chR != nullptr ? std::max(std::abs(wetL), std::abs(wetR)) : std::abs(wetL));
 
             // Dry/Wet mix + Output Gain
             const float outL = (dryL * (1.0f - mix) + wetL * mix) * outGain;
@@ -252,9 +271,14 @@ public:
 
             chL[n] = outL;
             if (chR != nullptr)
+            {
                 chR[n] = outR;
-
-            outPeak = std::max(outPeak, std::max(std::abs(outL), std::abs(outR)));
+                outPeak = std::max(outPeak, std::max(std::abs(outL), std::abs(outR)));
+            }
+            else
+            {
+                outPeak = std::max(outPeak, std::abs(outL));
+            }
         }
 
         outInputPeak = inPeak;
@@ -263,14 +287,28 @@ public:
     }
 
 private:
+    void applyParametersImmediate(const Parameters& p)
+    {
+        inputGainSmoothed.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(p.inputDb));
+        outputGainSmoothed.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(p.outputDb));
+        preDelaySmoothed.setCurrentAndTargetValue(std::clamp(p.preDelayMs, 0.0f, 250.0f));
+        decaySmoothed.setCurrentAndTargetValue(std::clamp(p.decaySec, 0.2f, 12.0f));
+        dampingSmoothed.setCurrentAndTargetValue(std::clamp(p.dampingPct, 0.0f, 100.0f) * 0.01f);
+        dryWetSmoothed.setCurrentAndTargetValue(std::clamp(p.dryWetPct, 0.0f, 100.0f) * 0.01f);
+        erDensitySmoothed.setCurrentAndTargetValue(std::clamp(p.erDensity, 0.1f, 1.0f));
+    }
+
     static inline float readCircularLinear(const std::vector<float>& buf, int size, float readPos)
     {
+        if (!std::isfinite(readPos) || size <= 0)
+            return 0.0f;
+
         while (readPos < 0.0f)
             readPos += static_cast<float>(size);
         while (readPos >= static_cast<float>(size))
             readPos -= static_cast<float>(size);
 
-        const int idx0 = static_cast<int>(readPos);
+        const int idx0 = std::clamp(static_cast<int>(readPos), 0, size - 1);
         const int idx1 = (idx0 + 1) % size;
         const float frac = readPos - static_cast<float>(idx0);
         return buf[static_cast<size_t>(idx0)] * (1.0f - frac) + buf[static_cast<size_t>(idx1)] * frac;
@@ -319,6 +357,7 @@ private:
     std::array<int, kNumFdnChannels> fdnBaseLengths {};
     std::array<int, kNumFdnChannels> fdnWriteIdx {};
     std::array<float, kNumFdnChannels> fdnLpState {};
+    std::array<float, kNumFdnChannels> fdnGains {};
     std::array<double, kNumFdnChannels> lfoPhases {};
 
     juce::SmoothedValue<float> inputGainSmoothed;
@@ -327,8 +366,11 @@ private:
     juce::SmoothedValue<float> decaySmoothed;
     juce::SmoothedValue<float> dampingSmoothed;
     juce::SmoothedValue<float> dryWetSmoothed;
+    juce::SmoothedValue<float> erDensitySmoothed;
 
-    float erDensity = 0.6f;
+    Parameters currentParams;
+    bool hasPrepared = false;
+    float lastDecaySec = -1.0f;
     float dcPrevInL = 0.0f, dcPrevOutL = 0.0f;
     float dcPrevInR = 0.0f, dcPrevOutR = 0.0f;
 };

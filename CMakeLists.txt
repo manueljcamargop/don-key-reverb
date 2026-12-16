@@ -57,7 +57,10 @@ juce_add_binary_data(DonKeyReverbAssets
         Resources/Images/subway.jpg
         Resources/Images/teatro.jpg
         Resources/Images/ascensor.jpg
-        Resources/Images/logo_donkey.png
+        assets/don-key-audio-logo.png
+        Resources/Fonts/Inter-Regular.ttf
+        Resources/Fonts/Inter-SemiBold.ttf
+        Resources/Fonts/Montserrat-Bold.ttf
 )
 
 target_sources(DonKeyReverb
@@ -93,6 +96,7 @@ target_link_libraries(DonKeyReverb
 )
 
 # Standalone DSP verification test executable
+enable_testing()
 add_executable(DonKeyReverbTests
     Tests/DspTests.cpp
 )
@@ -103,3 +107,4 @@ target_link_libraries(DonKeyReverbTests
         juce::juce_dsp
         juce::juce_audio_basics
 )
+add_test(NAME DonKeyReverbTests COMMAND DonKeyReverbTests)

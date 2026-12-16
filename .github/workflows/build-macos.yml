@@ -26,6 +26,9 @@ jobs:
       - name: Build VST3, AU, and Standalone
         run: cmake --build build --config Release --parallel
 
+      - name: Run DSP Tests
+        run: ctest --test-dir build --output-on-failure
+
       - name: Package macOS Plugins
         run: |
           mkdir -p dist

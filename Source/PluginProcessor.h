@@ -41,14 +41,14 @@ public:
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
 
-    void applyPreset(int index);
-    int getActivePresetIndex() const { return currentPresetIndex.load(); }
+    void applyPreset(int index, bool sendChangeGestures = true);
+    int getActivePresetIndex() const { return currentPresetIndex.load(std::memory_order_relaxed); }
 
     juce::AudioProcessorValueTreeState& getAPVTS() { return apvts; }
 
-    float getInputPeak() const { return inputPeakAtomic.load(); }
-    float getOutputPeak() const { return outputPeakAtomic.load(); }
-    float getWetPeak() const { return wetPeakAtomic.load(); }
+    float getInputPeak() const { return inputPeakAtomic.load(std::memory_order_relaxed); }
+    float getOutputPeak() const { return outputPeakAtomic.load(std::memory_order_relaxed); }
+    float getWetPeak() const { return wetPeakAtomic.load(std::memory_order_relaxed); }
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 

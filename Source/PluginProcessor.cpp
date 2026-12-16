@@ -10,7 +10,7 @@ DonKeyReverbAudioProcessor::DonKeyReverbAudioProcessor()
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       apvts(*this, nullptr, "PARAMETERS", createParameterLayout())
 {
-    applyPreset(0);
+    applyPreset(0, false);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout DonKeyReverbAudioProcessor::createParameterLayout()
@@ -40,7 +40,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout DonKeyReverbAudioProcessor::
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID("damping", 1),
-        "Absorcion",
+        juce::String::fromUTF8("Absorción"),
         juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f),
         38.0f,
         juce::AudioParameterFloatAttributes().withLabel("%")));
@@ -114,10 +114,13 @@ void DonKeyReverbAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     float wetPeak = 0.0f;
     dsp.process(buffer, inPeak, outPeak, wetPeak);
 
-    // Smooth peak decay for UI meters
-    auto updatePeak = [](std::atomic<float>& atom, float newVal) {
-        const float prev = atom.load();
-        atom.store(newVal > prev ? newVal : prev * 0.85f + newVal * 0.15f);
+    // Time-based peak decay (~180 ms release) independent of buffer size & sample rate
+    const double blockSec = static_cast<double>(buffer.getNumSamples()) / std::max(8000.0, getSampleRate());
+    const float releaseCoeff = static_cast<float>(std::exp(-blockSec / 0.18));
+    auto updatePeak = [releaseCoeff](std::atomic<float>& atom, float newVal) {
+        const float prev = atom.load(std::memory_order_relaxed);
+        atom.store(newVal > prev ? newVal : prev * releaseCoeff + newVal * (1.0f - releaseCoeff),
+                   std::memory_order_relaxed);
     };
     updatePeak(inputPeakAtomic, inPeak);
     updatePeak(outputPeakAtomic, outPeak);
@@ -136,14 +139,15 @@ int DonKeyReverbAudioProcessor::getCurrentProgram()
 
 void DonKeyReverbAudioProcessor::setCurrentProgram(int index)
 {
-    applyPreset(index);
+    const bool onMsgThread = juce::MessageManager::existsAndIsCurrentThread();
+    applyPreset(index, onMsgThread);
 }
 
 const juce::String DonKeyReverbAudioProcessor::getProgramName(int index)
 {
     const auto& presets = getPresets();
     if (index >= 0 && index < static_cast<int>(presets.size()))
-        return presets[static_cast<size_t>(index)].name;
+        return juce::String::fromUTF8(presets[static_cast<size_t>(index)].name);
     return {};
 }
 
@@ -151,16 +155,22 @@ void DonKeyReverbAudioProcessor::changeProgramName(int /*index*/, const juce::St
 {
 }
 
-void DonKeyReverbAudioProcessor::applyPreset(int index)
+void DonKeyReverbAudioProcessor::applyPreset(int index, bool sendChangeGestures)
 {
     const auto& presets = getPresets();
     const int clamped = std::clamp(index, 0, static_cast<int>(presets.size()) - 1);
-    currentPresetIndex.store(clamped);
+    currentPresetIndex.store(clamped, std::memory_order_relaxed);
 
     const auto& p = presets[static_cast<size_t>(clamped)];
-    auto setParam = [this](const char* id, float val) {
+    auto setParam = [this, sendChangeGestures](const char* id, float val) {
         if (auto* param = apvts.getParameter(id))
+        {
+            if (sendChangeGestures)
+                param->beginChangeGesture();
             param->setValueNotifyingHost(param->convertTo0to1(val));
+            if (sendChangeGestures)
+                param->endChangeGesture();
+        }
     };
 
     setParam("inputGain", p.inputDb);
@@ -174,7 +184,7 @@ void DonKeyReverbAudioProcessor::applyPreset(int index)
 void DonKeyReverbAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
-    state.setProperty("presetIndex", currentPresetIndex.load(), nullptr);
+    state.setProperty("presetIndex", currentPresetIndex.load(std::memory_order_relaxed), nullptr);
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
     copyXmlToBinary(*xml, destData);
 }
@@ -185,8 +195,10 @@ void DonKeyReverbAudioProcessor::setStateInformation(const void* data, int sizeI
     if (xmlState != nullptr && xmlState->hasTagName(apvts.state.getType()))
     {
         auto tree = juce::ValueTree::fromXml(*xmlState);
+        const int maxIdx = static_cast<int>(getPresets().size()) - 1;
         if (tree.hasProperty("presetIndex"))
-            currentPresetIndex.store(static_cast<int>(tree.getProperty("presetIndex")));
+            currentPresetIndex.store(std::clamp(static_cast<int>(tree.getProperty("presetIndex")), 0, maxIdx),
+                                     std::memory_order_relaxed);
         apvts.replaceState(tree);
     }
 }
